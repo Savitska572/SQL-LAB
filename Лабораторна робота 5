@@ -1,0 +1,195 @@
+USE wordpress;
+
+-- 5.1 (Aliases) керівники: Owner, Salon Manager
+SELECT
+    Керівники.barber_id  AS "Manager ID",
+    Керівники.last_name  AS "Manager Last Name",
+    Керівники.first_name AS 'Manager First Name',
+    Керівники.position   AS 'Manager Title',
+    Керівники.hire_date  AS 'Manager Hire Date'
+FROM barber AS Керівники
+WHERE Керівники.position IN ('Owner', 'Salon Manager')
+ORDER BY Керівники.barber_id;
+
+-- 5.2 (Self Join) працівники та їхні керівники
+SELECT
+    Працівники.barber_id  AS "Employee ID",
+    Працівники.last_name  AS "Employee Last Name",
+    Працівники.first_name AS 'Employee First Name',
+    Працівники.position   AS 'Employee Title',
+    Працівники.hire_date  AS 'Hire Date',
+    Керівники.barber_id   AS "Manager ID",
+    Керівники.last_name   AS "Manager Last Name",
+    Керівники.position    AS 'Manager Title'
+FROM barber AS Працівники, barber AS Керівники
+WHERE Працівники.head_id = Керівники.barber_id
+ORDER BY Працівники.barber_id;
+
+-- 5.3 (Equijoin) працівники та назви філій
+SELECT
+    Працівники.barber_id  AS "Employee ID",
+    Працівники.last_name  AS "Employee Last Name",
+    Працівники.first_name AS 'Employee First Name',
+    Працівники.position   AS 'Employee Title',
+    Філія.salon_name      AS 'Salon Name'
+FROM barber AS Працівники, salon AS Філія
+WHERE Працівники.salon_id = Філія.salon_id
+ORDER BY Працівники.barber_id;
+
+-- 5.4 (INNER JOIN) барбери, які обслуговували візити
+SELECT
+    b.barber_id    AS "Barber ID",
+    b.last_name    AS "Barber Last Name",
+    b.first_name   AS 'Barber First Name',
+    b.position     AS 'Barber Title',
+    v.visit_id     AS 'Visit',
+    v.visit_moment AS 'Visit moment'
+FROM barber AS b
+INNER JOIN visit AS v ON b.barber_id = v.barber_id
+ORDER BY v.visit_moment;
+
+-- 5.5 (NATURAL JOIN) те саме (спільний стовпець - barber_id)
+SELECT
+    b.barber_id    AS "Barber ID",
+    b.last_name    AS "Barber Last Name",
+    b.first_name   AS 'Barber First Name',
+    b.position     AS 'Barber Title',
+    v.visit_id     AS 'Visit',
+    v.visit_moment AS 'Visit moment'
+FROM barber AS b
+NATURAL JOIN visit AS v
+ORDER BY v.visit_moment;
+
+-- 5.6 (JOIN кількох таблиць) візити: барбер + клієнт
+SELECT
+    b.barber_id    AS "Barber ID",
+    b.last_name    AS "Barber Last Name",
+    v.visit_id     AS 'Visit',
+    v.visit_moment AS 'Visit moment',
+    c.client_id    AS "Client ID",
+    c.last_name    AS "Client Last Name",
+    c.first_name   AS 'Client First Name'
+FROM barber AS b
+JOIN visit  AS v ON b.barber_id = v.barber_id
+JOIN client AS c ON v.client_id = c.client_id
+ORDER BY v.visit_moment;
+
+-- 5.7 (LEFT JOIN) візити незареєстрованих клієнтів
+SELECT
+    b.barber_id    AS "Barber ID",
+    b.last_name    AS "Barber Last Name",
+    v.visit_id     AS 'Visit',
+    v.client_id    AS 'Visit Client ID',
+    v.visit_moment AS 'Visit moment',
+    c.client_id    AS 'Client ID',
+    c.last_name    AS 'Client Last Name'
+FROM barber AS b
+NATURAL JOIN visit AS v
+LEFT JOIN client AS c USING (client_id)
+WHERE v.client_id IS NULL
+ORDER BY v.visit_moment;
+
+-- 5.8 (LEFT/RIGHT JOIN) організаційна структура: працівник + керівник + філія
+SELECT
+    e.barber_id   AS 'Employee ID',
+    e.last_name   AS 'Employee Last Name',
+    e.position    AS 'Employee Position',
+    m.barber_id   AS 'Manager ID',
+    m.last_name   AS 'Manager Last Name',
+    m.position    AS 'Manager Position',
+    s.salon_id    AS 'Salon ID',
+    s.salon_name  AS 'Salon Name',
+    s.city        AS 'Salon City'
+FROM salon AS s
+RIGHT JOIN barber AS e ON e.salon_id = s.salon_id
+LEFT JOIN  barber AS m ON e.head_id  = m.barber_id
+ORDER BY e.barber_id;
+
+-- 5.9 (UNION) хто стриже клієнтів, а хто - ні
+SELECT barber_id, first_name, last_name, position, 'Serves Clients' AS Responsibility
+FROM barber
+WHERE position LIKE '%Barber%'
+UNION
+SELECT barber_id, first_name, last_name, position, 'Does Not Serve'
+FROM barber
+WHERE position NOT LIKE '%Barber%'
+ORDER BY last_name;
+
+
+-- =====================================================================
+-- ДОМАШНЄ ЗАВДАННЯ
+-- =====================================================================
+
+-- ДЗ 1. Усі надані послуги/продані товари + клієнт + момент візиту, за Item ID
+-- Спосіб 1: JOIN ... ON (LEFT JOIN, щоб не загубити незареєстрованих клієнтів)
+SELECT
+    visit_item.item_id     AS 'Item ID',
+    service.service_name   AS 'Service name',
+    service.category       AS 'Service category',
+    visit.visit_id         AS 'Visit ID',
+    visit.visit_moment     AS 'Visit moment',
+    client.last_name       AS 'Client last name',
+    client.first_name      AS 'Client first name'
+FROM visit_item
+JOIN service      ON visit_item.service_id = service.service_id
+JOIN visit        ON visit_item.visit_id   = visit.visit_id
+LEFT JOIN client  ON visit.client_id       = client.client_id
+ORDER BY visit_item.item_id;
+
+-- Спосіб 2: Equijoin через WHERE
+SELECT
+    visit_item.item_id, service.service_name, service.category,
+    visit.visit_id, visit.visit_moment, client.last_name, client.first_name
+FROM visit_item, service, visit, client
+WHERE visit_item.service_id = service.service_id
+  AND visit_item.visit_id   = visit.visit_id
+  AND visit.client_id       = client.client_id
+ORDER BY visit_item.item_id;
+
+-- Спосіб 3: JOIN ... USING
+SELECT
+    visit_item.item_id, service.service_name, service.category,
+    visit.visit_id, visit.visit_moment, client.last_name, client.first_name
+FROM visit_item
+JOIN service     USING (service_id)
+JOIN visit       USING (visit_id)
+LEFT JOIN client USING (client_id)
+ORDER BY visit_item.item_id;
+
+-- ДЗ 2. Барбери філії "Old School" і всі послуги з 2023-07-01 по 2023-10-01
+SELECT
+    visit_item.item_id   AS 'Item ID',
+    barber.last_name     AS 'Barber last name',
+    barber.first_name    AS 'Barber first name',
+    salon.salon_name     AS 'Salon',
+    service.service_name AS 'Service name',
+    service.category     AS 'Service category',
+    visit.visit_id       AS 'Visit ID',
+    visit.visit_moment   AS 'Visit moment',
+    client.last_name     AS 'Client last name',
+    client.first_name    AS 'Client first name'
+FROM visit_item
+JOIN service     ON visit_item.service_id = service.service_id
+JOIN visit       ON visit_item.visit_id   = visit.visit_id
+JOIN barber      ON visit.barber_id       = barber.barber_id
+JOIN salon       ON barber.salon_id       = salon.salon_id
+LEFT JOIN client ON visit.client_id       = client.client_id
+WHERE salon.salon_name = 'Old School'
+  AND visit.visit_moment >= '2023-07-01'
+  AND visit.visit_moment <  '2023-10-02'
+ORDER BY visit_item.item_id;
+
+-- ДЗ 3. Усі клієнти, клієнти без візитів і візити без клієнтів (FULL JOIN)
+SELECT
+    c.client_id    AS 'Client ID',
+    c.last_name    AS 'Last Name',
+    c.first_name   AS 'First Name',
+    v.visit_id     AS 'Visit ID',
+    v.visit_moment AS 'Visit Moment'
+FROM client AS c
+LEFT JOIN visit AS v ON c.client_id = v.client_id
+UNION
+SELECT c.client_id, c.last_name, c.first_name, v.visit_id, v.visit_moment
+FROM client AS c
+RIGHT JOIN visit AS v ON c.client_id = v.client_id
+ORDER BY `Visit ID`;
