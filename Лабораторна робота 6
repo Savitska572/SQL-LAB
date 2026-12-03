@@ -1,0 +1,140 @@
+USE wordpress;
+
+-- 6.1 (String) id з "0" до 5 символів, повне ім'я, корпоративний email
+SELECT
+    LPAD(barber_id, 5, '0')                                              AS 'Employee ID',
+    CONCAT_WS(' ', last_name, first_name)                                AS 'Full name',
+    CONCAT(LOWER(first_name), '.', LOWER(last_name), '@barbershop.ua')   AS 'email'
+FROM barber;
+
+-- 6.2 (Date) дата прийому та стаж
+SELECT
+    first_name                                         AS 'First name',
+    last_name                                          AS 'Last name',
+    DATE_FORMAT(hire_date, '%d %M %Y')                 AS 'Date of hiring',
+    FORMAT(DATEDIFF(CURDATE(), hire_date) / 365.25, 1) AS 'Length of service',
+    TIMESTAMPDIFF(YEAR, hire_date, CURDATE())          AS 'Years of service'
+FROM barber;
+
+-- 6.3 (Aggregate) звіт 1: ставки
+SELECT
+    COUNT(*)  AS 'Кількість працівників',
+    MIN(rate) AS 'Найнижча ставка',
+    MAX(rate) AS 'Найвища ставка'
+FROM barber;
+
+-- 6.3 звіт 2: премії
+SELECT
+    COUNT(*)                        AS 'Кількість працівників',
+    COUNT(bonus)                    AS 'Отримали премію',
+    ROUND(AVG(bonus), 2)            AS 'Середня премія за співробітником',
+    ROUND(SUM(bonus) / COUNT(*), 2) AS 'Середня премія по мережі'
+FROM barber;
+
+-- 6.4 (GROUP BY)
+-- 1) кількість філій
+SELECT COUNT(*) AS 'Кількість філій' FROM salon;
+-- 2) кількість міст
+SELECT COUNT(DISTINCT city) AS 'Кількість міст' FROM salon;
+-- 3) кількість працівників за посадами
+SELECT position, COUNT(*) AS 'Кількість'
+FROM barber
+GROUP BY position
+ORDER BY COUNT(*) DESC, position;
+-- 4) кількість працівників у кожній філії
+SELECT s.salon_name, s.city, COUNT(b.barber_id) AS 'Кількість працівників'
+FROM salon AS s
+LEFT JOIN barber AS b ON b.salon_id = s.salon_id
+GROUP BY s.salon_id, s.salon_name, s.city
+ORDER BY s.salon_name;
+-- 5) посади в кожній філії
+SELECT s.salon_name, b.position, COUNT(*) AS 'Кількість'
+FROM salon AS s
+JOIN barber AS b ON b.salon_id = s.salon_id
+GROUP BY s.salon_name, b.position
+ORDER BY s.salon_name, b.position;
+-- 6) кількість послуг/товарів за категоріями та середня ціна
+SELECT service_type, category, COUNT(*) AS 'Позицій', ROUND(AVG(price), 2) AS 'Середня ціна'
+FROM service
+GROUP BY service_type, category
+ORDER BY service_type, category;
+
+-- 6.5 (HAVING)
+-- а) барберські посади по філіях
+SELECT s.salon_name, b.position, COUNT(*) AS 'Кількість'
+FROM salon AS s
+JOIN barber AS b ON s.salon_id = b.salon_id
+GROUP BY s.salon_name, b.position
+HAVING b.position IN ('Junior Barber', 'Barber', 'Top Barber')
+ORDER BY s.salon_name, b.position;
+
+-- б) філії та посади, де працює лише один співробітник зі Львова
+SELECT s.salon_name, b.position, COUNT(*) AS 'Кількість'
+FROM salon AS s
+JOIN barber AS b ON s.salon_id = b.salon_id
+WHERE s.city = 'Lviv'
+GROUP BY s.salon_name, b.position
+HAVING COUNT(*) = 1
+ORDER BY s.salon_name, b.position;
+
+-- в) барбери, які обслужили більше 10 візитів
+SELECT s.salon_name, b.last_name, b.first_name, b.position,
+       COUNT(v.visit_id) AS 'Visits'
+FROM salon AS s
+JOIN barber AS b ON s.salon_id  = b.salon_id
+JOIN visit  AS v ON b.barber_id = v.barber_id
+GROUP BY b.barber_id, s.salon_name, b.last_name, b.first_name, b.position
+HAVING COUNT(v.visit_id) > 10
+ORDER BY COUNT(v.visit_id) DESC;
+
+
+-- =====================================================================
+-- ДОМАШНЄ ЗАВДАННЯ
+-- =====================================================================
+
+-- ДЗ 1. Послуги/товари: "Service ID" - 4 символи з "0"; "Назва" - [бренд] :: [назва без
+-- об'єму після "/"]; "Категорія" - [тип] - [категорія] у верхньому регістрі. Сортування за брендом.
+SELECT
+    LPAD(service_id, 4, '0')                                                  AS 'Service ID',
+    UPPER(CONCAT(brand, ' :: ', TRIM(SUBSTRING_INDEX(service_name, '/', 1)))) AS 'Назва',
+    UPPER(CONCAT_WS(' - ', service_type, category))                           AS 'Категорія'
+FROM service
+ORDER BY brand, service_name;
+
+-- ДЗ 2. Виручка помісячно: Month (2 символи), Total revenue, 'Quater N - YYYY'
+SELECT
+    LPAD(MONTH(v.visit_moment), 2, '0')                                     AS 'Month',
+    FORMAT(SUM(vi.quantity * s.price), 2)                                   AS 'Total revenue',
+    CONCAT('Quater ', QUARTER(v.visit_moment), ' - ', YEAR(v.visit_moment)) AS 'Sales Period'
+FROM visit_item AS vi
+JOIN visit   AS v ON vi.visit_id   = v.visit_id
+JOIN service AS s ON vi.service_id = s.service_id
+GROUP BY `Month`, `Sales Period`   -- вимога ONLY_FULL_GROUP_BY
+ORDER BY MIN(v.visit_moment);
+
+-- ДЗ 3.1 Послуги/товари, які принесли дохід більше 12 000
+SELECT
+    s.service_id                          AS 'Service ID',
+    s.service_name                        AS 'Service name',
+    s.price                               AS 'Price',
+    SUM(vi.quantity)                      AS 'Quantity',
+    ROUND(SUM(vi.quantity * s.price), 2)  AS 'Total Amount'
+FROM service AS s
+JOIN visit_item AS vi ON s.service_id = vi.service_id
+GROUP BY s.service_id, s.service_name, s.price
+HAVING SUM(vi.quantity * s.price) > 12000
+ORDER BY SUM(vi.quantity * s.price) DESC;
+
+-- ДЗ 3.2 ТОП-10 клієнтів за сумою оплат
+SELECT
+    LPAD(c.client_id, 3, '0')             AS 'Client ID',
+    c.last_name                           AS 'Client last name',
+    c.first_name                          AS 'Client first name',
+    ROUND(SUM(vi.quantity * s.price), 2)  AS 'Total Amount'
+FROM client AS c
+JOIN visit      AS v  ON c.client_id   = v.client_id
+JOIN visit_item AS vi ON v.visit_id    = vi.visit_id
+JOIN service    AS s  ON vi.service_id = s.service_id
+GROUP BY c.client_id, c.last_name, c.first_name
+ORDER BY SUM(vi.quantity * s.price) DESC
+LIMIT 10;
