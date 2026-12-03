@@ -1,0 +1,76 @@
+USE wordpress;
+
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS visit_item, visit, service, client, barber, salon;
+SET FOREIGN_KEY_CHECKS = 1;
+
+CREATE TABLE `salon` (
+    `salon_id`    INT          NOT NULL,
+    `salon_name`  VARCHAR(30)  NOT NULL,
+    `city`        VARCHAR(30)  NOT NULL DEFAULT 'Lviv',
+    `street`      VARCHAR(40)  NOT NULL,
+    `building_no` INT(3),
+    PRIMARY KEY (`salon_id`)
+);
+
+CREATE TABLE `barber` (
+    `barber_id`   INT          NOT NULL,
+    `user_name`   VARCHAR(30)  NOT NULL,
+    `first_name`  VARCHAR(30)  NOT NULL,
+    `last_name`   VARCHAR(30)  NOT NULL,
+    `position`    VARCHAR(15)  NOT NULL,
+    `hire_date`   DATE         NOT NULL,
+    `salon_id`    INT,
+    `head_id`     INT,
+    `rate`        FLOAT        NOT NULL,
+    `bonus`       FLOAT,
+    PRIMARY KEY (`barber_id`)
+);
+
+CREATE TABLE `client` (
+    `client_id`    INT          NOT NULL AUTO_INCREMENT,
+    `first_name`   VARCHAR(30)  NOT NULL,
+    `last_name`    VARCHAR(30)  NOT NULL,
+    `gender`       VARCHAR(1)   NOT NULL,
+    `birth_date`   DATE         NOT NULL,
+    `phone_number` INT(12)      NOT NULL,
+    `email`        VARCHAR(50)  NOT NULL,
+    `discount`     INT(2),
+    PRIMARY KEY (`client_id`)
+);
+
+CREATE TABLE `service` (
+    `service_id`          INT           NOT NULL,
+    `service_name`        VARCHAR(40)   NOT NULL,
+    `service_description` VARCHAR(150)  NOT NULL,
+    `category`            VARCHAR(15)   NOT NULL,
+    `brand`               VARCHAR(30)   NOT NULL,
+    `service_type`        VARCHAR(15)   NOT NULL,
+    `duration_min`        INT           NOT NULL,
+    `stock`               INT           NOT NULL,
+    `price`               FLOAT         NOT NULL,
+    PRIMARY KEY (`service_id`)
+);
+
+CREATE TABLE `visit_item` (
+    `item_id`        INT       NOT NULL AUTO_INCREMENT,
+    `barber_id`      INT       NOT NULL,
+    `service_id`     INT       NOT NULL,
+    `client_id`      INT       NOT NULL,
+    `payment_type`   INT       NOT NULL,
+    `visit_moment`   DATETIME  NOT NULL,
+    `amount`         INT       NOT NULL,
+    PRIMARY KEY (`item_id`)
+);
+
+
+ALTER TABLE `barber` ADD CONSTRAINT `barber_fk0`
+    FOREIGN KEY (`salon_id`) REFERENCES `salon`(`salon_id`);
+ALTER TABLE `barber` ADD CONSTRAINT `barber_fk1`
+    FOREIGN KEY (`head_id`) REFERENCES `barber`(`barber_id`);
+ALTER TABLE `visit_item` ADD CONSTRAINT `visit_item_fk0`
+    FOREIGN KEY (`barber_id`) REFERENCES `barber`(`barber_id`);
+ALTER TABLE `visit_item` ADD CONSTRAINT `visit_item_fk1`
+    FOREIGN KEY (`service_id`) REFERENCES `service`(`service_id`);
+ALTER TABLE `visit_item` ADD CONSTRAINT `visit_item_fk2`
+    FOREIGN KEY (`client_id`) REFERENCES `client`(`client_id`);
