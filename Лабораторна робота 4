@@ -1,0 +1,133 @@
+-- 4.1 Весь персонал та вся інформація про нього
+SELECT * FROM barber;
+
+-- 4.2 id, логін, ім'я, прізвище, посада
+SELECT barber_id, user_name, first_name, last_name, position
+FROM barber;
+
+-- 4.3 (LIMIT) перші сім працівників
+SELECT barber_id, user_name, first_name, last_name, position
+FROM barber
+LIMIT 7;
+
+-- 4.4 (DISTINCT) унікальні посади
+SELECT DISTINCT position
+FROM barber;
+
+-- 4.5 (DISTINCT + ORDER BY) за алфавітом і у зворотньому порядку
+SELECT DISTINCT position FROM barber ORDER BY position ASC;
+SELECT DISTINCT position FROM barber ORDER BY position DESC;
+
+-- 4.6 (WHERE) усі барбери (посада Barber), відсортовані за датою прийому
+SELECT barber_id, user_name, first_name, last_name, position, hire_date
+FROM barber
+WHERE position = 'Barber'
+ORDER BY hire_date;
+
+-- 4.7 (AND, OR) Barber і Top Barber, прийняті після 01.01.2019, нові - першими
+SELECT barber_id, user_name, last_name, first_name, position, hire_date
+FROM barber
+WHERE (position = 'Barber' OR position = 'Top Barber')
+  AND hire_date > '2019-01-01'
+ORDER BY hire_date DESC;
+
+-- 4.8 (IN, LIKE, NOT) усі, хто стриже клієнтів (Junior/Barber/Top), прийняті після 01.01.2019
+-- Solution 1: IN
+SELECT last_name, first_name, position, hire_date
+FROM barber
+WHERE position IN ('Junior Barber', 'Barber', 'Top Barber')
+  AND hire_date > '2019-01-01'
+ORDER BY hire_date DESC;
+
+-- Solution 2: LIKE
+SELECT last_name, first_name, position, hire_date
+FROM barber
+WHERE position LIKE '%Barber'
+  AND hire_date > '2019-01-01'
+ORDER BY hire_date DESC;
+
+-- 4.9 (NULL / NOT NULL) працівники з філією, а також ті, хто не має керівника
+SELECT barber_id, last_name, first_name, position, head_id, salon_id
+FROM barber
+WHERE head_id IS NULL
+   OR salon_id IS NOT NULL
+ORDER BY head_id;
+
+-- 4.10 (BETWEEN) отримали премію та прийняті на роботу у 2021 році
+SELECT last_name, first_name, position, hire_date, bonus
+FROM barber
+WHERE bonus IS NOT NULL
+  AND hire_date BETWEEN '2021-01-01' AND '2021-12-31'
+ORDER BY last_name;
+
+-- 4.11 (CASE) роль у роботі з клієнтом
+SELECT
+    last_name,
+    first_name,
+    position,
+    CASE
+        WHEN position = 'Top Barber'    THEN 'All services, Training and Lead'
+        WHEN position = 'Barber'        THEN 'Haircuts, Beard and Shave'
+        WHEN position = 'Junior Barber' THEN 'Only Basic Haircuts'
+        WHEN position LIKE '%Administrator' THEN 'Booking and Product Sales'
+        ELSE 'Management Roles'
+    END AS 'Relation to Client'
+FROM barber
+ORDER BY last_name;
+
+-- 4.12 (Aliases) звіт з перейменованими колонками
+SELECT
+    last_name AS 'Last Name',
+    first_name AS 'First Name',
+    position  AS 'Title',
+    hire_date AS 'Hire Date'
+FROM barber;
+
+
+-- =====================================================================
+-- ДОМАШНЄ ЗАВДАННЯ (таблиці client, visit, service)
+-- =====================================================================
+
+-- ДЗ 1. Усі зареєстровані клієнти (всі поля), за прізвищем
+SELECT *
+FROM client
+ORDER BY last_name, first_name;
+
+-- ДЗ 2. Унікальні бренди за алфавітом
+SELECT DISTINCT brand
+FROM service
+ORDER BY brand;
+
+-- ДЗ 3. Коротка інформація про товари бренду 'Reuzel', за назвою
+SELECT service_name, brand, category, service_type, price
+FROM service
+WHERE brand = 'Reuzel'
+ORDER BY service_name;
+
+-- ДЗ 4. Клієнтки 1990-2000 років народження, за прізвищем
+SELECT first_name, last_name, gender, birth_date, phone_number
+FROM client
+WHERE gender = 'F'
+  AND birth_date BETWEEN '1990-01-01' AND '2000-12-31'
+ORDER BY last_name;
+
+-- ДЗ 5. Засоби для укладки (Styling), які є на складі
+SELECT *
+FROM service
+WHERE service_type = 'Product'
+  AND category = 'Styling'
+  AND stock > 0
+ORDER BY service_name;
+
+-- ДЗ 6. Стрижки АБО послуги для бороди тривалістю 30 або 60 хв
+SELECT *
+FROM service
+WHERE category IN ('Haircut', 'Beard')
+  AND duration_min IN (30, 60)
+ORDER BY category, price;
+
+-- ДЗ 7. Візити незареєстрованих клієнтів (client_id NULL)
+SELECT *
+FROM visit
+WHERE client_id IS NULL
+ORDER BY visit_moment;
