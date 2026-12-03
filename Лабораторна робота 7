@@ -1,0 +1,148 @@
+USE wordpress;
+
+-- 7.1 (WHERE + IN) email працівників львівських філій
+SELECT
+    LPAD(barber_id, 5, '0')                                            AS 'Employee ID',
+    CONCAT_WS(' ', last_name, first_name)                              AS 'Full name',
+    CONCAT(LOWER(first_name), '.', LOWER(last_name), '@barbershop.ua') AS 'email'
+FROM barber
+WHERE salon_id IN (SELECT salon_id FROM salon WHERE city = 'Lviv')
+ORDER BY barber_id;
+
+-- 7.1 (б) EXISTS: працівники, які обслужили хоча б один візит
+SELECT b.barber_id, b.last_name, b.first_name, b.position
+FROM barber AS b
+WHERE EXISTS (SELECT 1 FROM visit AS v WHERE v.barber_id = b.barber_id)
+ORDER BY b.barber_id;
+
+-- 7.2 (скалярний підзапит) стаж вищий за середній по мережі
+SELECT
+    first_name, last_name,
+    DATE_FORMAT(hire_date, '%d %M %Y')        AS 'Date of hiring',
+    TIMESTAMPDIFF(YEAR, hire_date, CURDATE()) AS 'Years of service',
+    (SELECT ROUND(AVG(TIMESTAMPDIFF(YEAR, hire_date, CURDATE())), 1) FROM barber) AS 'Average'
+FROM barber
+WHERE TIMESTAMPDIFF(YEAR, hire_date, CURDATE()) >
+      (SELECT AVG(TIMESTAMPDIFF(YEAR, hire_date, CURDATE())) FROM barber)
+ORDER BY hire_date;
+
+-- 7.3 а) хто має найвищу та найнижчу ставку
+SELECT barber_id, last_name, first_name, position, rate
+FROM barber
+WHERE rate = (SELECT MAX(rate) FROM barber)
+   OR rate = (SELECT MIN(rate) FROM barber)
+ORDER BY rate DESC;
+
+-- 7.3 б) зведений звіт скалярними підзапитами
+SELECT
+    (SELECT COUNT(*)     FROM barber)                    AS 'Працівників',
+    (SELECT COUNT(bonus) FROM barber)                    AS 'З премією',
+    (SELECT ROUND(AVG(bonus), 2) FROM barber)            AS 'Середня премія (преміювані)',
+    (SELECT ROUND(AVG(IFNULL(bonus, 0)), 2) FROM barber) AS 'Середня премія (усі)';
+
+-- 7.3 в) послуги, дорожчі за середню ціну послуги
+SELECT service_name, category, duration_min, price
+FROM service
+WHERE service_type = 'Service'
+  AND price > (SELECT AVG(price) FROM service WHERE service_type = 'Service')
+ORDER BY price DESC;
+
+-- 7.4 а) кількість працівників у кожній філії - корельований підзапит
+SELECT
+    s.salon_name,
+    s.city,
+    (SELECT COUNT(*) FROM barber AS b WHERE b.salon_id = s.salon_id) AS 'Працівників'
+FROM salon AS s
+ORDER BY s.salon_name;
+
+-- 7.4 б) посади по філіях - похідна таблиця у FROM
+SELECT s.salon_name, t.position, t.cnt AS 'Кількість'
+FROM (SELECT salon_id, position, COUNT(*) AS cnt
+      FROM barber
+      GROUP BY salon_id, position) AS t
+JOIN salon AS s ON s.salon_id = t.salon_id
+ORDER BY s.salon_name, t.position;
+
+-- 7.5 а) барбери з більш ніж 10 візитами (IN + HAVING у підзапиті)
+SELECT
+    b.last_name, b.first_name, b.position,
+    (SELECT COUNT(*) FROM visit AS v WHERE v.barber_id = b.barber_id) AS 'Visits'
+FROM barber AS b
+WHERE b.barber_id IN (SELECT barber_id FROM visit GROUP BY barber_id HAVING COUNT(*) > 10)
+ORDER BY Visits DESC;
+
+-- 7.5 б) кількість візитів вища за середню на одного барбера (підзапит у HAVING)
+SELECT b.last_name, b.first_name, COUNT(v.visit_id) AS 'Visits'
+FROM barber AS b
+JOIN visit AS v ON b.barber_id = v.barber_id
+GROUP BY b.barber_id, b.last_name, b.first_name
+HAVING COUNT(v.visit_id) > (SELECT AVG(cnt)
+                            FROM (SELECT COUNT(*) AS cnt FROM visit GROUP BY barber_id) AS x)
+ORDER BY Visits DESC;
+
+-- 7.5 в) послуги/товари, які жодного разу не продавались (NOT IN)
+SELECT service_id, service_name
+FROM service
+WHERE service_id NOT IN (SELECT service_id FROM visit_item);
+
+-- 7.5 г) клієнти без жодного візиту (NOT EXISTS)
+SELECT c.client_id, c.last_name, c.first_name
+FROM client AS c
+WHERE NOT EXISTS (SELECT 1 FROM visit AS v WHERE v.client_id = c.client_id);
+
+
+-- =====================================================================
+-- ДОМАШНЄ ЗАВДАННЯ (з вкладеними запитами)
+-- =====================================================================
+
+-- ДЗ 1. Форматований список послуг/товарів, які продавались
+SELECT
+    LPAD(service_id, 4, '0')                                                  AS 'Service ID',
+    UPPER(CONCAT(brand, ' :: ', TRIM(SUBSTRING_INDEX(service_name, '/', 1)))) AS 'Назва',
+    UPPER(CONCAT_WS(' - ', service_type, category))                           AS 'Категорія'
+FROM service
+WHERE service_id IN (SELECT service_id FROM visit_item)
+ORDER BY brand, service_name;
+
+-- ДЗ 2. Виручка помісячно через похідну таблицю
+SELECT
+    LPAD(t.m, 2, '0')                  AS 'Month',
+    FORMAT(SUM(t.line_total), 2)       AS 'Total revenue',
+    CONCAT('Quater ', t.q, ' - ', t.y) AS 'Sales Period'
+FROM (SELECT
+          YEAR(v.visit_moment)    AS y,
+          QUARTER(v.visit_moment) AS q,
+          MONTH(v.visit_moment)   AS m,
+          vi.quantity * (SELECT s.price FROM service AS s WHERE s.service_id = vi.service_id) AS line_total
+      FROM visit_item AS vi
+      JOIN visit AS v ON vi.visit_id = v.visit_id) AS t
+GROUP BY t.y, t.q, t.m
+ORDER BY t.y, t.m;
+
+-- ДЗ 3.1 Послуги/товари з доходом більше 12 000 (похідна таблиця)
+SELECT t.service_id AS 'Service ID', t.service_name AS 'Service name',
+       t.qty AS 'Quantity', ROUND(t.total, 2) AS 'Total Amount'
+FROM (SELECT s.service_id, s.service_name,
+             SUM(vi.quantity) AS qty,
+             SUM(vi.quantity * s.price) AS total
+      FROM service AS s
+      JOIN visit_item AS vi ON s.service_id = vi.service_id
+      GROUP BY s.service_id, s.service_name) AS t
+WHERE t.total > 12000
+ORDER BY t.total DESC;
+
+-- ДЗ 3.2 ТОП-10 клієнтів за сумою оплат (похідна таблиця сум по візитах)
+SELECT
+    LPAD(c.client_id, 3, '0') AS 'Client ID',
+    c.last_name               AS 'Client last name',
+    c.first_name              AS 'Client first name',
+    ROUND(SUM(vt.total), 2)   AS 'Total Amount'
+FROM client AS c
+JOIN visit AS v ON c.client_id = v.client_id
+JOIN (SELECT vi.visit_id, SUM(vi.quantity * s.price) AS total
+      FROM visit_item AS vi
+      JOIN service AS s ON vi.service_id = s.service_id
+      GROUP BY vi.visit_id) AS vt ON vt.visit_id = v.visit_id
+GROUP BY c.client_id, c.last_name, c.first_name
+ORDER BY SUM(vt.total) DESC
+LIMIT 10;
