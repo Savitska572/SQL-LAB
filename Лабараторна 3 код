@@ -1,8 +1,12 @@
+
 USE wordpress;
 
-SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS visit_item, visit, service, client, barber, salon;
-SET FOREIGN_KEY_CHECKS = 1;
+DROP TABLE IF EXISTS visit_item;
+DROP TABLE IF EXISTS visit;
+DROP TABLE IF EXISTS barber;
+DROP TABLE IF EXISTS client;
+DROP TABLE IF EXISTS service;
+DROP TABLE IF EXISTS salon;
 
 CREATE TABLE `salon` (
     `salon_id`    INT          NOT NULL,
@@ -26,7 +30,6 @@ CREATE TABLE `barber` (
     `bonus`       FLOAT,
     PRIMARY KEY (`barber_id`)
 );
-
 CREATE TABLE `client` (
     `client_id`    INT          NOT NULL AUTO_INCREMENT,
     `first_name`   VARCHAR(30)  NOT NULL,
@@ -39,6 +42,12 @@ CREATE TABLE `client` (
     PRIMARY KEY (`client_id`)
 );
 
+-- Послуги та товари
+--   category     - Haircut, Beard, Shave, Kids, Combo, Styling, Care
+--   brand        - бренд косметики або 'House' для власних послуг
+--   service_type - 'Service' (послуга) / 'Product' (товар)
+--   duration_min - тривалість послуги, хв (0 для товарів)
+--   stock        - залишок товару на складі (0 для послуг)
 CREATE TABLE `service` (
     `service_id`          INT           NOT NULL,
     `service_name`        VARCHAR(40)   NOT NULL,
@@ -52,6 +61,7 @@ CREATE TABLE `service` (
     PRIMARY KEY (`service_id`)
 );
 
+-- Надані послуги / продажі
 CREATE TABLE `visit_item` (
     `item_id`        INT       NOT NULL AUTO_INCREMENT,
     `barber_id`      INT       NOT NULL,
@@ -63,7 +73,7 @@ CREATE TABLE `visit_item` (
     PRIMARY KEY (`item_id`)
 );
 
-
+-- Зовнішні ключі
 ALTER TABLE `barber` ADD CONSTRAINT `barber_fk0`
     FOREIGN KEY (`salon_id`) REFERENCES `salon`(`salon_id`);
 ALTER TABLE `barber` ADD CONSTRAINT `barber_fk1`
