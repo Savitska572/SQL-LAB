@@ -1,3 +1,6 @@
+
+USE wordpress;
+
 -- 4.1 Весь персонал та вся інформація про нього
 SELECT * FROM barber;
 
