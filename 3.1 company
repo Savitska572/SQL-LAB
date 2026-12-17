@@ -1,0 +1,761 @@
+CREATE DATABASE IF NOT EXISTS company CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE company;
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS orders, invoice, product, customer, employee, department;
+SET FOREIGN_KEY_CHECKS = 1;
+SET NAMES utf8mb4;
+
+-- =====================================================================
+-- 0. Початкові таблиці (лабораторна 3)
+-- =====================================================================
+-- ---------------------------------------------------------------------
+-- Представництва (відділи) компанії
+-- building_no - поле не обов'язкове
+-- ---------------------------------------------------------------------
+CREATE TABLE `department` (
+    `department_id`   INT          NOT NULL,
+    `department_name` VARCHAR(30)  NOT NULL,
+    `city`            VARCHAR(30)  NOT NULL DEFAULT 'Lviv',
+    `street`          VARCHAR(40)  NOT NULL,
+    `building_no`     INT(3),
+    PRIMARY KEY (`department_id`)
+);
+
+-- ---------------------------------------------------------------------
+-- Працівники
+-- department_id та manager_id можуть бути NULL (напр. CEO не має керівника)
+-- ---------------------------------------------------------------------
+CREATE TABLE `employee` (
+    `employee_id`     INT          NOT NULL,
+    `user_name`       VARCHAR(30)  NOT NULL,
+    `first_name`      VARCHAR(30)  NOT NULL,
+    `last_name`       VARCHAR(30)  NOT NULL,
+    `position`        VARCHAR(15)  NOT NULL,
+    `employment_date` DATE         NOT NULL,
+    `department_id`   INT,
+    `manager_id`      INT,
+    `rate`            FLOAT        NOT NULL,
+    `bonus`           FLOAT,
+    PRIMARY KEY (`employee_id`)
+);
+
+-- ---------------------------------------------------------------------
+-- Клієнти
+-- discount - поле не обов'язкове
+-- ---------------------------------------------------------------------
+CREATE TABLE `customer` (
+    `customer_id`  INT          NOT NULL AUTO_INCREMENT,
+    `first_name`   VARCHAR(30)  NOT NULL,
+    `last_name`    VARCHAR(30)  NOT NULL,
+    `genger`       VARCHAR(1)   NOT NULL,
+    `birth_date`   DATE         NOT NULL,
+    `phone_number` INT(12)      NOT NULL,
+    `email`        VARCHAR(50)  NOT NULL,
+    `discount`     INT(2),
+    PRIMARY KEY (`customer_id`)
+);
+
+-- ---------------------------------------------------------------------
+-- Товари
+-- ---------------------------------------------------------------------
+CREATE TABLE `product` (
+    `product_id`          INT           NOT NULL,
+    `product_name`        VARCHAR(40)   NOT NULL,
+    `product_description` VARCHAR(150)  NOT NULL,
+    `category`            VARCHAR(15)   NOT NULL,
+    `manufacture`         VARCHAR(30)   NOT NULL,
+    `product_type`        VARCHAR(15)   NOT NULL,
+    `amount`              INT           NOT NULL,
+    `price`               FLOAT         NOT NULL,
+    PRIMARY KEY (`product_id`)
+);
+
+-- ---------------------------------------------------------------------
+-- Продажі (замовлення)
+-- ---------------------------------------------------------------------
+CREATE TABLE `orders` (
+    `orders_id`          INT       NOT NULL AUTO_INCREMENT,
+    `employee_id`        INT       NOT NULL,
+    `product_id`         INT       NOT NULL,
+    `customer_id`        INT       NOT NULL,
+    `transaction_type`   INT       NOT NULL,
+    `transaction_moment` DATETIME  NOT NULL,
+    `amount`             INT       NOT NULL,
+    PRIMARY KEY (`orders_id`)
+);
+
+-- ---------------------------------------------------------------------
+-- Зовнішні ключі (зв'язки між таблицями)
+-- ---------------------------------------------------------------------
+ALTER TABLE `employee` ADD CONSTRAINT `employee_fk0`
+    FOREIGN KEY (`department_id`) REFERENCES `department`(`department_id`);
+
+ALTER TABLE `employee` ADD CONSTRAINT `employee_fk1`
+    FOREIGN KEY (`manager_id`) REFERENCES `employee`(`employee_id`);
+
+ALTER TABLE `orders` ADD CONSTRAINT `orders_fk0`
+    FOREIGN KEY (`employee_id`) REFERENCES `employee`(`employee_id`);
+
+ALTER TABLE `orders` ADD CONSTRAINT `orders_fk1`
+    FOREIGN KEY (`product_id`) REFERENCES `product`(`product_id`);
+
+ALTER TABLE `orders` ADD CONSTRAINT `orders_fk2`
+    FOREIGN KEY (`customer_id`) REFERENCES `customer`(`customer_id`);
+
+-- ---------------------------------------------------------------------
+-- 1. CREATE TABLE: таблиця invoice (рахунок / чек)
+--    Одне замовлення (invoice) оформлює один продавець, воно містить
+--    один або більше товарів (рядки в orders).
+--    customer_id може бути NULL - купувати можуть і незареєстровані клієнти.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `invoice` (
+    `invoice_id`         BIGINT(15)   NOT NULL,
+    `employee_id`        INT          NOT NULL,
+    `customer_id`        INT,
+    `payment_method`     INT          NOT NULL,
+    `transaction_moment` DATETIME     NOT NULL,
+    `status`             VARCHAR(10)  NOT NULL
+);
+
+-- ---------------------------------------------------------------------
+-- 2. PRIMARY KEY для invoice
+-- ---------------------------------------------------------------------
+ALTER TABLE invoice
+    ADD PRIMARY KEY (invoice_id);
+
+-- ---------------------------------------------------------------------
+-- 3. ALTER TABLE orders: прибираємо зв'язки, що переходять в invoice
+--    (продавець і покупець тепер вказуються в рахунку, а не в кожному рядку)
+-- ---------------------------------------------------------------------
+ALTER TABLE orders DROP FOREIGN KEY orders_fk0;   -- orders.employee_id -> employee
+ALTER TABLE orders DROP FOREIGN KEY orders_fk2;   -- orders.customer_id -> customer
+
+-- 3.1 ADD COLUMN
+ALTER TABLE orders ADD invoice_id     BIGINT(15) NOT NULL;
+ALTER TABLE orders ADD order_datetime DATETIME   NOT NULL;
+ALTER TABLE orders ADD quantity       INT        NOT NULL;
+
+-- 3.2 DROP COLUMN
+ALTER TABLE orders DROP COLUMN transaction_type;
+ALTER TABLE orders DROP COLUMN transaction_moment;
+ALTER TABLE orders DROP COLUMN amount;
+ALTER TABLE orders DROP COLUMN employee_id;
+ALTER TABLE orders DROP COLUMN customer_id;
+
+-- ---------------------------------------------------------------------
+-- 4. MODIFY COLUMN: зміна типу та розміру атрибутів
+--    phone_number: INT не вміщує 12-значний номер (max 2 147 483 647) -> BIGINT
+--    position:     VARCHAR(15) замало для 'Administrative assistant' -> VARCHAR(30)
+-- ---------------------------------------------------------------------
+ALTER TABLE customer MODIFY phone_number BIGINT(15) NOT NULL;
+ALTER TABLE employee MODIFY position     VARCHAR(30) NOT NULL;
+
+-- ---------------------------------------------------------------------
+-- 5. NOT NULL / NULL обмеження для department
+-- ---------------------------------------------------------------------
+ALTER TABLE department MODIFY street      VARCHAR(50) NOT NULL;  -- обов'язкове
+ALTER TABLE department MODIFY building_no INT(4);                -- не обов'язкове
+
+-- ---------------------------------------------------------------------
+-- 6. FOREIGN KEY: нові зв'язки
+-- ---------------------------------------------------------------------
+ALTER TABLE orders
+    ADD CONSTRAINT orders_fk3
+    FOREIGN KEY (invoice_id)
+    REFERENCES invoice(invoice_id);
+
+ALTER TABLE invoice
+    ADD CONSTRAINT invoice_fk0
+    FOREIGN KEY (employee_id)
+    REFERENCES employee(employee_id);
+
+ALTER TABLE invoice
+    ADD CONSTRAINT invoice_fk1
+    FOREIGN KEY (customer_id)
+    REFERENCES customer(customer_id);
+
+-- ---------------------------------------------------------------------
+-- 7. UNIQUE та DEFAULT (з методички)
+-- ---------------------------------------------------------------------
+ALTER TABLE employee
+    ADD UNIQUE (user_name);
+
+ALTER TABLE department
+    ALTER city SET DEFAULT 'Lviv';
+
+-- =====================================================================
+-- ДОМАШНЄ ЗАВДАННЯ, п.2
+-- Аналіз предметної області: додаткові обмеження UNIQUE та DEFAULT
+-- =====================================================================
+
+-- Назва представництва не повинна повторюватися
+ALTER TABLE department ADD CONSTRAINT department_name_uq UNIQUE (department_name);
+
+-- Електронна пошта однозначно ідентифікує клієнта
+ALTER TABLE customer   ADD CONSTRAINT customer_email_uq  UNIQUE (email);
+
+-- Знижка за замовчуванням відсутня
+ALTER TABLE customer   ALTER discount SET DEFAULT 0;
+
+-- Новий товар без вказаної кількості - 0 одиниць на складі
+ALTER TABLE product    ALTER amount   SET DEFAULT 0;
+
+-- У рядку замовлення за замовчуванням 1 одиниця товару
+ALTER TABLE orders     ALTER quantity SET DEFAULT 1;
+
+-- Час операції за замовчуванням - поточний момент
+ALTER TABLE orders  MODIFY order_datetime     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE invoice MODIFY transaction_moment DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP;
+
+-- Бонус за замовчуванням не нараховано
+ALTER TABLE employee   ALTER bonus SET DEFAULT NULL;
+
+-- Підсумкова структура таблиць
+SHOW CREATE TABLE department;
+SHOW CREATE TABLE employee;
+SHOW CREATE TABLE customer;
+SHOW CREATE TABLE product;
+SHOW CREATE TABLE invoice;
+SHOW CREATE TABLE orders;
+
+-- =====================================================================
+-- 8. INSERT: наповнення таблиць даними
+-- Порядок завантаження (через зовнішні ключі):
+--   department -> employee -> customer -> product -> invoice -> orders
+-- =====================================================================
+INSERT INTO department VALUES (1,'Sun','Lviv','Shevchenka St',10);
+INSERT INTO department VALUES (2,'Moon','Kyiv','Khreshchatyk St',22);
+INSERT INTO department VALUES (3,'Mercury','Lviv','Horodotska St',NULL);
+INSERT INTO department VALUES (4,'Saturn','Odesa','Derybasivska St',5);
+INSERT INTO department VALUES (5,'Venus','Lviv','Zelena St',101);
+INSERT INTO employee VALUES (1,'LyubomyrMartynenko','Lyubomyr','Martynenko','CEO','2008-03-13',1,NULL,10000,NULL);
+INSERT INTO employee VALUES (2,'LinaSirenko','Lina','Sirenko','Financial Analitic','2000-09-04',1,1,4500,150);
+INSERT INTO employee VALUES (3,'OksanaZayika','Oksana','Zayika','Accountant','1999-09-07',1,1,2500,NULL);
+INSERT INTO employee VALUES (4,'YaroslavTymchuk','Yaroslav','Tymchuk','Human Resources','2011-07-03',1,1,3200,NULL);
+INSERT INTO employee VALUES (5,'HannaTarasyuk','Hanna','Tarasyuk','Marketing Specialist','2015-07-02',1,1,6500,NULL);
+INSERT INTO employee VALUES (6,'MarharytaDyachuk','Marharyta','Dyachuk','Administrative assistant','2005-11-21',1,1,6500,NULL);
+INSERT INTO employee VALUES (7,'SerhijHlavatskykh','Serhij','Hlavatskykh','Service Assistant','2016-10-13',1,1,2500,NULL);
+INSERT INTO employee VALUES (8,'MykolaBlyznyuk','Mykola','Blyznyuk','Service Assistant','1999-09-28',2,1,3200,175);
+INSERT INTO employee VALUES (9,'VladyslavKryvonis','Vladyslav','Kryvonis','Manager','2011-03-18',4,1,7000,150);
+INSERT INTO employee VALUES (10,'AlinaHrytsenko','Alina','Hrytsenko','Manager','2007-09-27',5,1,7000,NULL);
+INSERT INTO employee VALUES (11,'MyroslavStepanova','Myroslav','Stepanova','Manager','2016-10-21',1,1,7000,175);
+INSERT INTO employee VALUES (12,'PylypGetman','Pylyp','Getman','Manager','2001-09-23',2,1,7000,150);
+INSERT INTO employee VALUES (13,'OksanaKhomenko','Oksana','Khomenko','Manager','1999-10-07',3,1,7000,150);
+INSERT INTO employee VALUES (14,'StanislavYaskiv','Stanislav','Yaskiv','Manager Assistant','2011-06-15',4,12,6500,200);
+INSERT INTO employee VALUES (15,'ZynayidaKravchenko','Zynayida','Kravchenko','Manager Assistant','2009-05-08',5,13,3200,NULL);
+INSERT INTO employee VALUES (16,'TarasOkhrimenko','Taras','Okhrimenko','Senior Consultant','2000-10-10',1,9,6500,200);
+INSERT INTO employee VALUES (17,'ViktorDemchuk','Viktor','Demchuk','Consultant','2008-12-15',2,10,4500,150);
+INSERT INTO employee VALUES (18,'AntoninaVlasyuk','Antonina','Vlasyuk','Seller','2016-07-06',3,11,4500,200);
+INSERT INTO employee VALUES (19,'YuliyaSerporiz','Yuliya','Serporiz','Seller','2013-07-02',4,12,2500,150);
+INSERT INTO employee VALUES (20,'OlhaSayenko','Olha','Sayenko','Assistant Consultant','2016-06-11',5,13,4500,150);
+INSERT INTO employee VALUES (21,'StefanKucherenko','Stefan','Kucherenko','Assistant Consultant','2013-10-26',1,9,6000,NULL);
+INSERT INTO employee VALUES (22,'IvanFesenko','Ivan','Fesenko','Seller','2000-05-16',2,10,2500,NULL);
+INSERT INTO employee VALUES (23,'HenadijNazarenko','Henadij','Nazarenko','Seller','2021-12-10',3,11,6500,200);
+INSERT INTO employee VALUES (24,'NatalyaChernenko','Natalya','Chernenko','Senior Consultant','2007-12-13',4,12,4500,NULL);
+INSERT INTO employee VALUES (25,'UlyanaDudnyk','Ulyana','Dudnyk','Consultant','2012-06-06',5,13,6500,NULL);
+INSERT INTO employee VALUES (26,'SofiyaKyrylenko','Sofiya','Kyrylenko','Senior Consultant','2013-01-07',1,9,4500,NULL);
+INSERT INTO employee VALUES (27,'HeorhijMaksymchuk','Heorhij','Maksymchuk','Assistant Consultant','2016-07-28',2,10,6000,200);
+INSERT INTO employee VALUES (28,'YevheniyaParkhomenko','Yevheniya','Parkhomenko','Consultant','2003-08-13',3,11,6500,175);
+INSERT INTO employee VALUES (29,'DenysKobzar','Denys','Kobzar','Seller','2002-07-28',4,12,6500,175);
+INSERT INTO employee VALUES (30,'NadiyaSavenko','Nadiya','Savenko','Consultant','2020-07-12',5,13,6000,NULL);
+INSERT INTO employee VALUES (31,'AntonVdovychenko','Anton','Vdovychenko','Seller','2002-02-06',1,9,3200,NULL);
+INSERT INTO employee VALUES (32,'LidiyaPylypenko','Lidiya','Pylypenko','Assistant Consultant','2019-04-01',2,10,6000,150);
+INSERT INTO employee VALUES (33,'AdamMazurenko','Adam','Mazurenko','Assistant Consultant','2003-05-10',3,11,2500,NULL);
+INSERT INTO employee VALUES (34,'VladyslavaBuryak','Vladyslava','Buryak','Seller','2011-09-12',4,12,6500,150);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (1,'Artem','Shirman','M','1994-03-23',380653504709,'artem.shirman0@mail.com',10);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (2,'Roman','Olijnyk','M','2003-11-24',380157974425,'roman.olijnyk1@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (3,'Lyubov','Didyk','F','2003-09-13',380527424008,'lyubov.didyk2@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (4,'Myroslav','Kravchenko','M','1998-02-16',380781063234,'myroslav.kravchenko3@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (5,'Serhij','Leshchenko','M','1985-04-03',380324157762,'serhij.leshchenko4@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (6,'Kseniya','Tarasyuk','F','1991-02-11',380745025986,'kseniya.tarasyuk5@mail.com',NULL);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (7,'Yukhym','Tarasyuk','M','1985-01-19',380262419487,'yukhym.tarasyuk6@mail.com',10);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (8,'Olha','Ihnatenko','F','1985-06-20',380127381374,'olha.ihnatenko7@mail.com',NULL);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (9,'Yeva','Parkhomenko','F','1991-10-13',380259504871,'yeva.parkhomenko8@mail.com',10);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (10,'Iryna','Balko','F','1994-06-20',380491017514,'iryna.balko9@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (11,'Maria','Koval','F','1985-02-28',380624059081,'maria.koval10@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (12,'Petro','Bondar','M','1998-08-10',380192217959,'petro.bondar11@mail.com',NULL);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (13,'Daryna','Melnyk','F','1985-12-11',380894946073,'daryna.melnyk12@mail.com',5);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (14,'Olena','Shevchuk','F','1998-12-06',380654409968,'olena.shevchuk13@mail.com',NULL);
+INSERT INTO customer (customer_id,first_name,last_name,genger,birth_date,phone_number,email,discount) VALUES (15,'Andrij','Lysenko','M','1991-09-12',380257413274,'andrij.lysenko14@mail.com',10);
+INSERT INTO product VALUES (11,'ASUS ROG STRIX G35CA-WB7830W','Desktop: Intel i7, 16GB RAM, SSD 1TB','Desktop','ASUS','Devices',12,2970.53);
+INSERT INTO product VALUES (12,'ASUS G35DX-21202W','Desktop: Ryzen 7, 32GB RAM, SSD 512GB','Desktop','ASUS','Devices',0,2727.99);
+INSERT INTO product VALUES (19,'DELL VOSTRO 3668','Desktop: Intel i5, 8GB RAM, HDD 1TB','Desktop','DELL','Devices',5,2395);
+INSERT INTO product VALUES (20,'DELL INSPIRON 15 3520/I3520-5810','Notebook 15.6, Intel i5, 8GB, SSD 512GB','Notebook','DELL','Devices',7,1450.5);
+INSERT INTO product VALUES (21,'DELL LATITUDE 5440/N017L544014UA','Notebook 14, Intel i7, 16GB, SSD 1TB','Notebook','DELL','Devices',3,2100);
+INSERT INTO product VALUES (22,'HP 285 MT G3','Desktop: Ryzen 5, 8GB RAM, SSD 256GB','Desktop','HP','Devices',9,2390);
+INSERT INTO product VALUES (26,'ACER AN517-42-R8SQ NITRO 5','Notebook 17.3, Ryzen 7, 16GB, SSD 512GB','Notebook','ACER','Devices',4,1899.99);
+INSERT INTO product VALUES (27,'ACER AN515-57-74E6 NITRO 5/NH.QEWEU.00C','Notebook 15.6, Intel i7, 16GB, SSD 512 GB','Notebook','ACER','Devices',0,1750);
+INSERT INTO product VALUES (28,'LENOVO V15 G4/83A1009QRA','Notebook 15.6, Intel i3, 8GB, SSD 256GB','Notebook','LENOVO','Devices',6,890);
+INSERT INTO product VALUES (38,'ACER 34 CB342CKCSMIIPHUZX','Monitor 34 IPS','Monitor','ACER','Devices',8,620);
+INSERT INTO product VALUES (48,'A4 B318 BLOODY LIGHT STRIKE BK','Gaming keyboard','Keyboard','A4','Devices',30,95.5);
+INSERT INTO product VALUES (60,'ACER AMR514 RF2.4 WL OPTICAL','Wireless mouse','Mouse','ACER','Devices',40,15.2);
+INSERT INTO product VALUES (84,'AMD RYZEN 5 2400G','CPU 4 cores','CPUs','AMD','Hardware',20,130);
+INSERT INTO product VALUES (100,'4G DDR4 2666 ADATA','RAM 4GB','RAM','ADATA','Hardware',50,18);
+INSERT INTO product VALUES (101,'8G DDR4 3200 ADATA','RAM 8GB','RAM','ADATA','Hardware',50,29.9);
+INSERT INTO invoice VALUES (20220921013648,18,5,3,'2022-09-21 01:36:48','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20220921013648,'2022-09-21 01:36:48',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20220921013648,'2022-09-21 01:36:48',2);
+INSERT INTO invoice VALUES (20230429101841,17,7,3,'2023-04-29 10:18:40','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230429101841,'2023-04-29 10:18:40',4);
+INSERT INTO invoice VALUES (20230518065448,16,8,2,'2023-05-18 06:54:46','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230518065448,'2023-05-18 06:54:46',3);
+INSERT INTO invoice VALUES (20230724005254,27,6,1,'2023-07-24 00:52:51','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230724005254,'2023-07-24 00:52:51',2);
+INSERT INTO invoice VALUES (20230809161416,19,10,1,'2023-08-09 16:14:12','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230809161416,'2023-08-09 16:14:12',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230809161416,'2023-08-09 16:14:12',1);
+INSERT INTO invoice VALUES (20221127162863,17,3,2,'2022-11-27 16:28:58','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20221127162863,'2022-11-27 16:28:58',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221127162863,'2022-11-27 16:28:58',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20221127162863,'2022-11-27 16:28:58',4);
+INSERT INTO invoice VALUES (20221102050452,17,NULL,3,'2022-11-02 05:04:46','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221102050452,'2022-11-02 05:04:46',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221102050452,'2022-11-02 05:04:46',4);
+INSERT INTO invoice VALUES (20230514124816,20,NULL,3,'2023-05-14 12:48:09','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230514124816,'2023-05-14 12:48:09',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230514124816,'2023-05-14 12:48:09',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230514124816,'2023-05-14 12:48:09',2);
+INSERT INTO invoice VALUES (20220921181324,17,6,2,'2022-09-21 18:13:16','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20220921181324,'2022-09-21 18:13:16',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20220921181324,'2022-09-21 18:13:16',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20220921181324,'2022-09-21 18:13:16',4);
+INSERT INTO invoice VALUES (20230704160061,32,3,3,'2023-07-04 16:00:52','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230704160061,'2023-07-04 16:00:52',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230704160061,'2023-07-04 16:00:52',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230704160061,'2023-07-04 16:00:52',1);
+INSERT INTO invoice VALUES (20221219105921,16,6,3,'2022-12-19 10:59:11','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20221219105921,'2022-12-19 10:59:11',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221219105921,'2022-12-19 10:59:11',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221219105921,'2022-12-19 10:59:11',1);
+INSERT INTO invoice VALUES (20230301074523,16,9,1,'2023-03-01 07:45:12','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230301074523,'2023-03-01 07:45:12',3);
+INSERT INTO invoice VALUES (20230124134956,19,4,3,'2023-01-24 13:49:44','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230124134956,'2023-01-24 13:49:44',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230124134956,'2023-01-24 13:49:44',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230124134956,'2023-01-24 13:49:44',4);
+INSERT INTO invoice VALUES (20221210053539,19,11,1,'2022-12-10 05:35:26','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20221210053539,'2022-12-10 05:35:26',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221210053539,'2022-12-10 05:35:26',3);
+INSERT INTO invoice VALUES (20221129111371,27,3,2,'2022-11-29 11:13:57','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20221129111371,'2022-11-29 11:13:57',1);
+INSERT INTO invoice VALUES (20230618090271,23,7,3,'2023-06-18 09:02:56','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230618090271,'2023-06-18 09:02:56',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230618090271,'2023-06-18 09:02:56',3);
+INSERT INTO invoice VALUES (20230421073821,16,8,2,'2023-04-21 07:38:05','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230421073821,'2023-04-21 07:38:05',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230421073821,'2023-04-21 07:38:05',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230421073821,'2023-04-21 07:38:05',1);
+INSERT INTO invoice VALUES (20221122131175,19,NULL,2,'2022-11-22 13:11:58','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221122131175,'2022-11-22 13:11:58',2);
+INSERT INTO invoice VALUES (20230317072366,19,11,2,'2023-03-17 07:23:48','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230317072366,'2023-03-17 07:23:48',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230317072366,'2023-03-17 07:23:48',3);
+INSERT INTO invoice VALUES (20221105122736,17,2,2,'2022-11-05 12:27:17','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221105122736,'2022-11-05 12:27:17',1);
+INSERT INTO invoice VALUES (20230310022825,23,NULL,1,'2023-03-10 02:28:05','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230310022825,'2023-03-10 02:28:05',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230310022825,'2023-03-10 02:28:05',4);
+INSERT INTO invoice VALUES (20230315101160,17,3,2,'2023-03-15 10:11:39','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230315101160,'2023-03-15 10:11:39',2);
+INSERT INTO invoice VALUES (20230416132762,17,9,3,'2023-04-16 13:27:40','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230416132762,'2023-04-16 13:27:40',3);
+INSERT INTO invoice VALUES (20220914142539,16,9,1,'2022-09-14 14:25:16','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20220914142539,'2022-09-14 14:25:16',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20220914142539,'2022-09-14 14:25:16',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20220914142539,'2022-09-14 14:25:16',4);
+INSERT INTO invoice VALUES (20230827194658,28,5,3,'2023-08-27 19:46:34','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230827194658,'2023-08-27 19:46:34',3);
+INSERT INTO invoice VALUES (20230124001278,20,6,1,'2023-01-24 00:12:53','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230124001278,'2023-01-24 00:12:53',1);
+INSERT INTO invoice VALUES (20230306114953,16,7,3,'2023-03-06 11:49:27','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230306114953,'2023-03-06 11:49:27',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230306114953,'2023-03-06 11:49:27',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230306114953,'2023-03-06 11:49:27',4);
+INSERT INTO invoice VALUES (20230114081537,16,6,3,'2023-01-14 08:15:10','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230114081537,'2023-01-14 08:15:10',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230114081537,'2023-01-14 08:15:10',3);
+INSERT INTO invoice VALUES (20230207002850,18,8,2,'2023-02-07 00:28:22','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230207002850,'2023-02-07 00:28:22',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230207002850,'2023-02-07 00:28:22',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230207002850,'2023-02-07 00:28:22',3);
+INSERT INTO invoice VALUES (20221105173338,16,5,2,'2022-11-05 17:33:09','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20221105173338,'2022-11-05 17:33:09',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221105173338,'2022-11-05 17:33:09',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221105173338,'2022-11-05 17:33:09',4);
+INSERT INTO invoice VALUES (20230426203776,20,10,3,'2023-04-26 20:37:46','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230426203776,'2023-04-26 20:37:46',4);
+INSERT INTO invoice VALUES (20221211193489,32,13,1,'2022-12-11 19:34:58','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221211193489,'2022-12-11 19:34:58',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20221211193489,'2022-12-11 19:34:58',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20221211193489,'2022-12-11 19:34:58',2);
+INSERT INTO invoice VALUES (20230522004938,19,11,1,'2023-05-22 00:49:06','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230522004938,'2023-05-22 00:49:06',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230522004938,'2023-05-22 00:49:06',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230522004938,'2023-05-22 00:49:06',4);
+INSERT INTO invoice VALUES (20221022101780,33,NULL,3,'2022-10-22 10:17:47','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20221022101780,'2022-10-22 10:17:47',4);
+INSERT INTO invoice VALUES (20230304002485,18,13,1,'2023-03-04 00:24:51','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230304002485,'2023-03-04 00:24:51',4);
+INSERT INTO invoice VALUES (20230827012289,19,5,1,'2023-08-27 01:22:54','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230827012289,'2023-08-27 01:22:54',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230827012289,'2023-08-27 01:22:54',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230827012289,'2023-08-27 01:22:54',3);
+INSERT INTO invoice VALUES (20230411010475,16,8,2,'2023-04-11 01:04:39','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230411010475,'2023-04-11 01:04:39',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230411010475,'2023-04-11 01:04:39',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230411010475,'2023-04-11 01:04:39',3);
+INSERT INTO invoice VALUES (20230805173466,19,9,1,'2023-08-05 17:34:29','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230805173466,'2023-08-05 17:34:29',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230805173466,'2023-08-05 17:34:29',3);
+INSERT INTO invoice VALUES (20230801140542,30,7,1,'2023-08-01 14:05:04','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230801140542,'2023-08-01 14:05:04',1);
+INSERT INTO invoice VALUES (20221213140586,27,11,3,'2022-12-13 14:05:47','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221213140586,'2022-12-13 14:05:47',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20221213140586,'2022-12-13 14:05:47',3);
+INSERT INTO invoice VALUES (20230216204371,31,3,1,'2023-02-16 20:43:31','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230216204371,'2023-02-16 20:43:31',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230216204371,'2023-02-16 20:43:31',3);
+INSERT INTO invoice VALUES (20221212200267,18,6,1,'2022-12-12 20:02:26','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221212200267,'2022-12-12 20:02:26',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221212200267,'2022-12-12 20:02:26',4);
+INSERT INTO invoice VALUES (20221127185301,16,5,2,'2022-11-27 18:52:59','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20221127185301,'2022-11-27 18:52:59',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20221127185301,'2022-11-27 18:52:59',1);
+INSERT INTO invoice VALUES (20230522005202,24,5,1,'2023-05-22 00:51:59','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230522005202,'2023-05-22 00:51:59',3);
+INSERT INTO invoice VALUES (20221218192859,29,4,2,'2022-12-18 19:28:15','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221218192859,'2022-12-18 19:28:15',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221218192859,'2022-12-18 19:28:15',4);
+INSERT INTO invoice VALUES (20230127121791,19,13,1,'2023-01-27 12:17:46','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230127121791,'2023-01-27 12:17:46',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230127121791,'2023-01-27 12:17:46',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230127121791,'2023-01-27 12:17:46',2);
+INSERT INTO invoice VALUES (20230103171776,25,12,3,'2023-01-03 17:17:30','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230103171776,'2023-01-03 17:17:30',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230103171776,'2023-01-03 17:17:30',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230103171776,'2023-01-03 17:17:30',4);
+INSERT INTO invoice VALUES (20230615130454,17,NULL,3,'2023-06-15 13:04:07','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230615130454,'2023-06-15 13:04:07',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230615130454,'2023-06-15 13:04:07',3);
+INSERT INTO invoice VALUES (20230726003775,17,3,2,'2023-07-26 00:37:27','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230726003775,'2023-07-26 00:37:27',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230726003775,'2023-07-26 00:37:27',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230726003775,'2023-07-26 00:37:27',2);
+INSERT INTO invoice VALUES (20220915235796,28,9,1,'2022-09-15 23:57:47','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20220915235796,'2022-09-15 23:57:47',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20220915235796,'2022-09-15 23:57:47',1);
+INSERT INTO invoice VALUES (20230830024367,27,9,3,'2023-08-30 02:43:17','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230830024367,'2023-08-30 02:43:17',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230830024367,'2023-08-30 02:43:17',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230830024367,'2023-08-30 02:43:17',2);
+INSERT INTO invoice VALUES (20230608094176,29,1,1,'2023-06-08 09:41:25','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230608094176,'2023-06-08 09:41:25',4);
+INSERT INTO invoice VALUES (20230824011852,19,4,1,'2023-08-24 01:18:00','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230824011852,'2023-08-24 01:18:00',2);
+INSERT INTO invoice VALUES (20221119156005,30,NULL,1,'2022-11-19 15:59:52','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221119156005,'2022-11-19 15:59:52',2);
+INSERT INTO invoice VALUES (20230217173490,25,11,2,'2023-02-17 17:34:36','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230217173490,'2023-02-17 17:34:36',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230217173490,'2023-02-17 17:34:36',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230217173490,'2023-02-17 17:34:36',1);
+INSERT INTO invoice VALUES (20230408015988,22,4,3,'2023-04-08 01:59:33','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230408015988,'2023-04-08 01:59:33',3);
+INSERT INTO invoice VALUES (20230802200973,23,4,3,'2023-08-02 20:09:17','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230802200973,'2023-08-02 20:09:17',4);
+INSERT INTO invoice VALUES (20230413050960,19,11,2,'2023-04-13 05:09:03','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230413050960,'2023-04-13 05:09:03',2);
+INSERT INTO invoice VALUES (20230707083517,19,NULL,2,'2023-07-07 08:34:59','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230707083517,'2023-07-07 08:34:59',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230707083517,'2023-07-07 08:34:59',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230707083517,'2023-07-07 08:34:59',1);
+INSERT INTO invoice VALUES (20230402020106,18,4,2,'2023-04-02 02:00:47','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230402020106,'2023-04-02 02:00:47',4);
+INSERT INTO invoice VALUES (20230209145976,25,NULL,3,'2023-02-09 14:59:16','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230209145976,'2023-02-09 14:59:16',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230209145976,'2023-02-09 14:59:16',2);
+INSERT INTO invoice VALUES (20230820135487,17,3,2,'2023-08-20 13:54:26','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230820135487,'2023-08-20 13:54:26',1);
+INSERT INTO invoice VALUES (20221213170488,16,8,3,'2022-12-13 17:04:26','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20221213170488,'2022-12-13 17:04:26',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20221213170488,'2022-12-13 17:04:26',2);
+INSERT INTO invoice VALUES (20230429025675,19,NULL,3,'2023-04-29 02:56:12','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230429025675,'2023-04-29 02:56:12',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230429025675,'2023-04-29 02:56:12',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230429025675,'2023-04-29 02:56:12',1);
+INSERT INTO invoice VALUES (20220903111069,18,2,3,'2022-09-03 11:10:05','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20220903111069,'2022-09-03 11:10:05',3);
+INSERT INTO invoice VALUES (20230414035517,18,NULL,2,'2023-04-14 03:54:52','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230414035517,'2023-04-14 03:54:52',4);
+INSERT INTO invoice VALUES (20230119222286,19,NULL,2,'2023-01-19 22:22:20','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230119222286,'2023-01-19 22:22:20',4);
+INSERT INTO invoice VALUES (20220930232491,16,1,2,'2022-09-30 23:24:24','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20220930232491,'2022-09-30 23:24:24',1);
+INSERT INTO invoice VALUES (20230506064091,16,12,3,'2023-05-06 06:40:23','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230506064091,'2023-05-06 06:40:23',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230506064091,'2023-05-06 06:40:23',1);
+INSERT INTO invoice VALUES (20221018224570,19,8,2,'2022-10-18 22:45:01','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221018224570,'2022-10-18 22:45:01',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221018224570,'2022-10-18 22:45:01',4);
+INSERT INTO invoice VALUES (20221207001429,16,12,2,'2022-12-07 00:13:59','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221207001429,'2022-12-07 00:13:59',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221207001429,'2022-12-07 00:13:59',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20221207001429,'2022-12-07 00:13:59',3);
+INSERT INTO invoice VALUES (20230802214494,18,7,1,'2023-08-02 21:44:23','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230802214494,'2023-08-02 21:44:23',1);
+INSERT INTO invoice VALUES (20220926004902,26,7,1,'2022-09-26 00:48:30','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20220926004902,'2022-09-26 00:48:30',1);
+INSERT INTO invoice VALUES (20230131020179,30,3,2,'2023-01-31 02:01:06','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230131020179,'2023-01-31 02:01:06',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230131020179,'2023-01-31 02:01:06',1);
+INSERT INTO invoice VALUES (20230403094192,18,12,2,'2023-04-03 09:41:18','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230403094192,'2023-04-03 09:41:18',2);
+INSERT INTO invoice VALUES (20230114145890,18,10,1,'2023-01-14 14:58:15','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230114145890,'2023-01-14 14:58:15',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230114145890,'2023-01-14 14:58:15',2);
+INSERT INTO invoice VALUES (20230216204117,30,2,1,'2023-02-16 20:40:41','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230216204117,'2023-02-16 20:40:41',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230216204117,'2023-02-16 20:40:41',4);
+INSERT INTO invoice VALUES (20230531145779,23,NULL,1,'2023-05-31 14:57:02','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230531145779,'2023-05-31 14:57:02',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230531145779,'2023-05-31 14:57:02',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230531145779,'2023-05-31 14:57:02',2);
+INSERT INTO invoice VALUES (20230725095116,16,NULL,3,'2023-07-25 09:50:38','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230725095116,'2023-07-25 09:50:38',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230725095116,'2023-07-25 09:50:38',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230725095116,'2023-07-25 09:50:38',3);
+INSERT INTO invoice VALUES (20221213073681,18,NULL,3,'2022-12-13 07:36:02','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221213073681,'2022-12-13 07:36:02',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221213073681,'2022-12-13 07:36:02',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221213073681,'2022-12-13 07:36:02',3);
+INSERT INTO invoice VALUES (20230626044323,18,NULL,1,'2023-06-26 04:42:43','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230626044323,'2023-06-26 04:42:43',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230626044323,'2023-06-26 04:42:43',4);
+INSERT INTO invoice VALUES (20221114045331,17,2,3,'2022-11-14 04:52:50','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20221114045331,'2022-11-14 04:52:50',3);
+INSERT INTO invoice VALUES (20230626183500,29,5,3,'2023-06-26 18:34:18','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230626183500,'2023-06-26 18:34:18',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230626183500,'2023-06-26 18:34:18',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230626183500,'2023-06-26 18:34:18',3);
+INSERT INTO invoice VALUES (20230122232108,22,7,1,'2023-01-22 23:20:25','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230122232108,'2023-01-22 23:20:25',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230122232108,'2023-01-22 23:20:25',3);
+INSERT INTO invoice VALUES (20230802235633,16,NULL,1,'2023-08-02 23:55:49','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230802235633,'2023-08-02 23:55:49',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230802235633,'2023-08-02 23:55:49',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230802235633,'2023-08-02 23:55:49',2);
+INSERT INTO invoice VALUES (20221216143407,17,2,2,'2022-12-16 14:33:22','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221216143407,'2022-12-16 14:33:22',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20221216143407,'2022-12-16 14:33:22',2);
+INSERT INTO invoice VALUES (20221003011144,17,11,2,'2022-10-03 01:10:58','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221003011144,'2022-10-03 01:10:58',2);
+INSERT INTO invoice VALUES (20230210020326,22,3,3,'2023-02-10 02:02:39','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230210020326,'2023-02-10 02:02:39',4);
+INSERT INTO invoice VALUES (20221224074112,17,12,1,'2022-12-24 07:40:24','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221224074112,'2022-12-24 07:40:24',1);
+INSERT INTO invoice VALUES (20230425105196,19,11,2,'2023-04-25 10:51:07','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230425105196,'2023-04-25 10:51:07',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230425105196,'2023-04-25 10:51:07',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230425105196,'2023-04-25 10:51:07',4);
+INSERT INTO invoice VALUES (20230526224018,21,NULL,3,'2023-05-26 22:39:28','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230526224018,'2023-05-26 22:39:28',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230526224018,'2023-05-26 22:39:28',4);
+INSERT INTO invoice VALUES (20230110031242,19,NULL,2,'2023-01-10 03:11:51','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230110031242,'2023-01-10 03:11:51',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230110031242,'2023-01-10 03:11:51',4);
+INSERT INTO invoice VALUES (20221001012794,18,6,3,'2022-10-01 01:27:02','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20221001012794,'2022-10-01 01:27:02',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221001012794,'2022-10-01 01:27:02',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221001012794,'2022-10-01 01:27:02',2);
+INSERT INTO invoice VALUES (20220920045347,16,8,2,'2022-09-20 04:52:54','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20220920045347,'2022-09-20 04:52:54',2);
+INSERT INTO invoice VALUES (20221019015947,18,10,2,'2022-10-19 01:58:53','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20221019015947,'2022-10-19 01:58:53',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20221019015947,'2022-10-19 01:58:53',4);
+INSERT INTO invoice VALUES (20230131014332,17,1,1,'2023-01-31 01:42:37','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230131014332,'2023-01-31 01:42:37',2);
+INSERT INTO invoice VALUES (20230322225239,19,13,2,'2023-03-22 22:51:43','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230322225239,'2023-03-22 22:51:43',1);
+INSERT INTO invoice VALUES (20230521083652,32,2,2,'2023-05-21 08:35:55','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230521083652,'2023-05-21 08:35:55',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230521083652,'2023-05-21 08:35:55',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230521083652,'2023-05-21 08:35:55',4);
+INSERT INTO invoice VALUES (20230528004734,18,8,1,'2023-05-28 00:46:36','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230528004734,'2023-05-28 00:46:36',1);
+INSERT INTO invoice VALUES (20230405044151,25,10,3,'2023-04-05 04:40:52','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230405044151,'2023-04-05 04:40:52',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230405044151,'2023-04-05 04:40:52',1);
+INSERT INTO invoice VALUES (20230209182409,19,6,1,'2023-02-09 18:23:09','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230209182409,'2023-02-09 18:23:09',2);
+INSERT INTO invoice VALUES (20221004133802,18,9,2,'2022-10-04 13:37:01','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20221004133802,'2022-10-04 13:37:01',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221004133802,'2022-10-04 13:37:01',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221004133802,'2022-10-04 13:37:01',2);
+INSERT INTO invoice VALUES (20230128012325,31,1,1,'2023-01-28 01:22:23','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230128012325,'2023-01-28 01:22:23',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230128012325,'2023-01-28 01:22:23',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230128012325,'2023-01-28 01:22:23',2);
+INSERT INTO invoice VALUES (20230316192528,16,NULL,3,'2023-03-16 19:24:25','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230316192528,'2023-03-16 19:24:25',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230316192528,'2023-03-16 19:24:25',4);
+INSERT INTO invoice VALUES (20230301074914,17,NULL,1,'2023-03-01 07:48:10','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230301074914,'2023-03-01 07:48:10',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230301074914,'2023-03-01 07:48:10',1);
+INSERT INTO invoice VALUES (20221116183505,22,4,3,'2022-11-16 18:34:00','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221116183505,'2022-11-16 18:34:00',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221116183505,'2022-11-16 18:34:00',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20221116183505,'2022-11-16 18:34:00',3);
+INSERT INTO invoice VALUES (20221017192525,31,1,2,'2022-10-17 19:24:19','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20221017192525,'2022-10-17 19:24:19',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20221017192525,'2022-10-17 19:24:19',4);
+INSERT INTO invoice VALUES (20230107021221,24,1,1,'2023-01-07 02:11:14','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230107021221,'2023-01-07 02:11:14',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230107021221,'2023-01-07 02:11:14',1);
+INSERT INTO invoice VALUES (20230314012948,29,9,2,'2023-03-14 01:28:40','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230314012948,'2023-03-14 01:28:40',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230314012948,'2023-03-14 01:28:40',1);
+INSERT INTO invoice VALUES (20230102235725,22,12,2,'2023-01-02 23:56:16','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230102235725,'2023-01-02 23:56:16',4);
+INSERT INTO invoice VALUES (20230428145448,19,9,3,'2023-04-28 14:53:38','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230428145448,'2023-04-28 14:53:38',1);
+INSERT INTO invoice VALUES (20230716175357,18,7,3,'2023-07-16 17:52:46','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230716175357,'2023-07-16 17:52:46',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230716175357,'2023-07-16 17:52:46',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230716175357,'2023-07-16 17:52:46',1);
+INSERT INTO invoice VALUES (20221118012151,27,12,1,'2022-11-18 01:20:39','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20221118012151,'2022-11-18 01:20:39',2);
+INSERT INTO invoice VALUES (20221002101857,16,NULL,3,'2022-10-02 10:17:44','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20221002101857,'2022-10-02 10:17:44',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221002101857,'2022-10-02 10:17:44',4);
+INSERT INTO invoice VALUES (20221118086029,16,NULL,3,'2022-11-18 08:59:15','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221118086029,'2022-11-18 08:59:15',3);
+INSERT INTO invoice VALUES (20230814191221,17,6,2,'2023-08-14 19:11:06','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230814191221,'2023-08-14 19:11:06',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230814191221,'2023-08-14 19:11:06',3);
+INSERT INTO invoice VALUES (20221006146061,26,10,3,'2022-10-06 14:59:45','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20221006146061,'2022-10-06 14:59:45',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20221006146061,'2022-10-06 14:59:45',1);
+INSERT INTO invoice VALUES (20230629011918,19,12,1,'2023-06-29 01:18:01','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230629011918,'2023-06-29 01:18:01',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230629011918,'2023-06-29 01:18:01',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230629011918,'2023-06-29 01:18:01',3);
+INSERT INTO invoice VALUES (20230103102845,17,13,1,'2023-01-03 10:27:27','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230103102845,'2023-01-03 10:27:27',4);
+INSERT INTO invoice VALUES (20221110011850,21,10,2,'2022-11-10 01:17:31','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20221110011850,'2022-11-10 01:17:31',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20221110011850,'2022-11-10 01:17:31',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20221110011850,'2022-11-10 01:17:31',2);
+INSERT INTO invoice VALUES (20230830054230,16,12,3,'2023-08-30 05:41:10','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230830054230,'2023-08-30 05:41:10',3);
+INSERT INTO invoice VALUES (20230518075227,28,12,1,'2023-05-18 07:51:06','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230518075227,'2023-05-18 07:51:06',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230518075227,'2023-05-18 07:51:06',2);
+INSERT INTO invoice VALUES (20230410024738,33,7,3,'2023-04-10 02:46:16','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20230410024738,'2023-04-10 02:46:16',2);
+INSERT INTO invoice VALUES (20220926011145,32,8,3,'2022-09-26 01:10:22','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20220926011145,'2022-09-26 01:10:22',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20220926011145,'2022-09-26 01:10:22',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (27,20220926011145,'2022-09-26 01:10:22',3);
+INSERT INTO invoice VALUES (20230216142732,17,5,2,'2023-02-16 14:26:08','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230216142732,'2023-02-16 14:26:08',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230216142732,'2023-02-16 14:26:08',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230216142732,'2023-02-16 14:26:08',3);
+INSERT INTO invoice VALUES (20230513054835,17,12,1,'2023-05-13 05:47:10','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230513054835,'2023-05-13 05:47:10',1);
+INSERT INTO invoice VALUES (20230121162650,17,12,2,'2023-01-21 16:25:24','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230121162650,'2023-01-21 16:25:24',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (12,20230121162650,'2023-01-21 16:25:24',1);
+INSERT INTO invoice VALUES (20230324202540,30,NULL,2,'2023-03-24 20:24:13','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230324202540,'2023-03-24 20:24:13',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230324202540,'2023-03-24 20:24:13',3);
+INSERT INTO invoice VALUES (20230804172429,19,NULL,1,'2023-08-04 17:23:01','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230804172429,'2023-08-04 17:23:01',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230804172429,'2023-08-04 17:23:01',2);
+INSERT INTO invoice VALUES (20230214201172,16,6,2,'2023-02-14 20:10:43','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230214201172,'2023-02-14 20:10:43',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20230214201172,'2023-02-14 20:10:43',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230214201172,'2023-02-14 20:10:43',4);
+INSERT INTO invoice VALUES (20221224071946,31,10,2,'2022-12-24 07:18:16','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221224071946,'2022-12-24 07:18:16',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (101,20221224071946,'2022-12-24 07:18:16',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20221224071946,'2022-12-24 07:18:16',1);
+INSERT INTO invoice VALUES (20230611101184,19,NULL,3,'2023-06-11 10:10:53','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230611101184,'2023-06-11 10:10:53',2);
+INSERT INTO invoice VALUES (20230512222338,30,12,2,'2023-05-12 22:22:06','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230512222338,'2023-05-12 22:22:06',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (28,20230512222338,'2023-05-12 22:22:06',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230512222338,'2023-05-12 22:22:06',4);
+INSERT INTO invoice VALUES (20230201083576,16,10,2,'2023-02-01 08:34:43','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230201083576,'2023-02-01 08:34:43',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230201083576,'2023-02-01 08:34:43',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230201083576,'2023-02-01 08:34:43',1);
+INSERT INTO invoice VALUES (20220911013538,29,11,2,'2022-09-11 01:34:04','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20220911013538,'2022-09-11 01:34:04',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20220911013538,'2022-09-11 01:34:04',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20220911013538,'2022-09-11 01:34:04',4);
+INSERT INTO invoice VALUES (20230207184886,30,3,1,'2023-02-07 18:47:51','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230207184886,'2023-02-07 18:47:51',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230207184886,'2023-02-07 18:47:51',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230207184886,'2023-02-07 18:47:51',2);
+INSERT INTO invoice VALUES (20230516122678,29,5,3,'2023-05-16 12:25:42','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230516122678,'2023-05-16 12:25:42',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230516122678,'2023-05-16 12:25:42',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230516122678,'2023-05-16 12:25:42',4);
+INSERT INTO invoice VALUES (20230305000664,31,NULL,3,'2023-03-05 00:05:27','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230305000664,'2023-03-05 00:05:27',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230305000664,'2023-03-05 00:05:27',3);
+INSERT INTO invoice VALUES (20230422150168,18,6,1,'2023-04-22 15:00:30','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230422150168,'2023-04-22 15:00:30',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230422150168,'2023-04-22 15:00:30',1);
+INSERT INTO invoice VALUES (20230425193489,32,11,3,'2023-04-25 19:33:50','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230425193489,'2023-04-25 19:33:50',1);
+INSERT INTO invoice VALUES (20230201023944,24,10,1,'2023-02-01 02:38:04','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (19,20230201023944,'2023-02-01 02:38:04',4);
+INSERT INTO invoice VALUES (20230511153391,19,3,3,'2023-05-11 15:32:50','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230511153391,'2023-05-11 15:32:50',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230511153391,'2023-05-11 15:32:50',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (20,20230511153391,'2023-05-11 15:32:50',4);
+INSERT INTO invoice VALUES (20230203131375,19,2,3,'2023-02-03 13:12:33','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230203131375,'2023-02-03 13:12:33',4);
+INSERT INTO invoice VALUES (20230218213295,19,8,2,'2023-02-18 21:31:52','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (60,20230218213295,'2023-02-18 21:31:52',4);
+INSERT INTO invoice VALUES (20230227220475,16,6,2,'2023-02-27 22:03:31','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230227220475,'2023-02-27 22:03:31',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230227220475,'2023-02-27 22:03:31',3);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (100,20230227220475,'2023-02-27 22:03:31',4);
+INSERT INTO invoice VALUES (20230601095272,18,6,3,'2023-06-01 09:51:27','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (11,20230601095272,'2023-06-01 09:51:27',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (38,20230601095272,'2023-06-01 09:51:27',1);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230601095272,'2023-06-01 09:51:27',3);
+INSERT INTO invoice VALUES (20221108192178,20,NULL,3,'2022-11-08 19:20:32','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20221108192178,'2022-11-08 19:20:32',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20221108192178,'2022-11-08 19:20:32',1);
+INSERT INTO invoice VALUES (20230526000568,32,4,2,'2023-05-26 00:04:21','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230526000568,'2023-05-26 00:04:21',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (21,20230526000568,'2023-05-26 00:04:21',1);
+INSERT INTO invoice VALUES (20230330221466,19,9,2,'2023-03-30 22:13:18','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (22,20230330221466,'2023-03-30 22:13:18',2);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (48,20230330221466,'2023-03-30 22:13:18',4);
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (84,20230330221466,'2023-03-30 22:13:18',1);
+INSERT INTO invoice VALUES (20230430075061,18,11,1,'2023-04-30 07:49:12','paid');
+INSERT INTO orders (product_id,invoice_id,order_datetime,quantity) VALUES (26,20230430075061,'2023-04-30 07:49:12',4);
+
+-- =====================================================================
+-- 9. ДОМАШНЄ ЗАВДАННЯ, п.4 — перевірка даних
+-- SELECT * для кожної таблиці + кількість рядків
+-- Порядок завантаження даних (через зовнішні ключі):
+--   department -> employee -> customer -> product -> invoice -> orders
+-- =====================================================================
+SELECT * FROM department;
+SELECT * FROM employee;
+SELECT * FROM customer;
+SELECT * FROM product;
+SELECT * FROM invoice;
+SELECT * FROM orders;
+
+-- Зведена кількість рядків у кожній таблиці
+SELECT 'department' AS table_name, COUNT(*) AS rows_count FROM department
+UNION ALL SELECT 'employee', COUNT(*) FROM employee
+UNION ALL SELECT 'customer', COUNT(*) FROM customer
+UNION ALL SELECT 'product',  COUNT(*) FROM product
+UNION ALL SELECT 'invoice',  COUNT(*) FROM invoice
+UNION ALL SELECT 'orders',   COUNT(*) FROM orders;
